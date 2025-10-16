@@ -5,6 +5,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const loadingElement = document.getElementById('loading');
     const errorElement = document.getElementById('error');
 
+    // Check if required libraries are loaded
+    if (typeof marked === 'undefined') {
+        console.error('Marked library not loaded');
+        errorElement.textContent = 'Required library (Marked) failed to load. Please refresh the page.';
+        errorElement.classList.remove('hidden');
+        convertButton.disabled = true;
+        return;
+    }
+    if (typeof html2canvas === 'undefined') {
+        console.error('html2canvas library not loaded');
+        errorElement.textContent = 'Required library (html2canvas) failed to load. Please refresh the page.';
+        errorElement.classList.remove('hidden');
+        convertButton.disabled = true;
+        return;
+    }
+
     // 添加设置控件的引用
     const noiseStrength = document.getElementById('noiseStrength');
     const lineCount = document.getElementById('lineCount');
@@ -20,14 +36,6 @@ document.addEventListener('DOMContentLoaded', function() {
         settingsPanel.classList.toggle('hidden');
         advancedBtn.textContent = settingsPanel.classList.contains('hidden') ? 
             'Advanced ▼' : 'Advanced ▲';
-    });
-    
-    // 点击外部关闭设置面板
-    document.addEventListener('click', (e) => {
-        if (!settingsPanel.contains(e.target) && !advancedBtn.contains(e.target)) {
-            settingsPanel.classList.add('hidden');
-            advancedBtn.textContent = 'Advanced ▼';
-        }
     });
 
     // 添加实时更新显示值的功能
@@ -66,73 +74,21 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     /**
-     * 计算内容高度并调整容器
-     * @param {HTMLElement} element 
+     * 计算HTML内容的高度 (优化后的统一函数)
+     * @param {string} html - HTML内容
+     * @param {string} className - 容器的CSS类名
+     * @returns {number} 计算出的高度
      */
-    function adjustHeight(element) {
-        const content = element.querySelector('.paper');
-        if (content) {
-            const height = content.scrollHeight;
-            element.style.height = `${height + 40}px`; // 添加一些内边距
-        }
-    }
-
-    /**
-     * 计算文本在容器中的高度
-     * @param {HTMLElement} container 
-     * @param {string} html 
-     * @returns {number}
-     */
-    function calculateContentHeight(container, html) {
+    function calculateContentHeight(html, className = 'paper') {
         const testDiv = document.createElement('div');
+        testDiv.className = className;
         testDiv.innerHTML = html;
-        testDiv.style.cssText = window.getComputedStyle(container).cssText;
         testDiv.style.position = 'absolute';
         testDiv.style.visibility = 'hidden';
         document.body.appendChild(testDiv);
-        const height = testDiv.offsetHeight;
+        const height = testDiv.scrollHeight;
         document.body.removeChild(testDiv);
         return height;
-    }
-
-    /**
-     * 将长文本分割成多个页面
-     * @param {string} html 
-     * @returns {string[]}
-     */
-    async function splitIntoPages(html) {
-        const maxHeight = 720; // 考虑内边距后的可用高度
-        const pages = [];
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, 'text/html');
-        const elements = Array.from(doc.body.children);
-        
-        let currentPage = '';
-        let currentHeight = 0;
-        
-        for (const element of elements) {
-            const elementHtml = element.outerHTML;
-            const testContainer = document.createElement('div');
-            testContainer.className = 'paper';
-            const elementHeight = calculateContentHeight(testContainer, elementHtml);
-            
-            if (currentHeight + elementHeight > maxHeight) {
-                if (currentPage) {
-                    pages.push(currentPage);
-                }
-                currentPage = elementHtml;
-                currentHeight = elementHeight;
-            } else {
-                currentPage += elementHtml;
-                currentHeight += elementHeight;
-            }
-        }
-        
-        if (currentPage) {
-            pages.push(currentPage);
-        }
-        
-        return pages;
     }
 
     /**
@@ -146,7 +102,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const images = await Promise.all(
                 pages.map(page => XHSMode.generateImage(page))
             );
-            XHSMode.showPreview(images, outputImageContainer);
+            displayImage(images);
             return;
         }
 
@@ -167,7 +123,7 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const canvas = await html2canvas(hiddenDiv, {
                 useCORS: true,
-                logging: true,
+                logging: false,
                 scale: 2,
                 width: containerWidth,
                 height: containerHeight,
@@ -252,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     /**
      * 显示生成的图像
-     * @param {string} imageUrl 
+     * @param {string|string[]} imageUrl 
      */
     function displayImage(imageUrl) {
         outputImageContainer.innerHTML = '';
@@ -299,20 +255,34 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 });
             });
+
+            // 为多图模式添加下载所有图片的按钮
+            const downloadAllBtn = document.createElement('button');
+            downloadAllBtn.textContent = `下载所有图片 (${imageUrl.length}张)`;
+            downloadAllBtn.className = 'download-btn';
+            downloadAllBtn.addEventListener('click', () => {
+                imageUrl.forEach((url, index) => {
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `text-image-${index + 1}.png`;
+                    link.click();
+                });
+            });
+            outputImageContainer.appendChild(downloadAllBtn);
         } else {
             const img = document.createElement('img');
             img.src = imageUrl;
             img.alt = '生成的文本图像';
             outputImageContainer.appendChild(img);
-        }
 
-        // 添加下载按钮
-        const downloadBtn = document.createElement('a');
-        downloadBtn.href = Array.isArray(imageUrl) ? imageUrl[0] : imageUrl;
-        downloadBtn.download = 'text-image.png';
-        downloadBtn.textContent = '下载图像';
-        downloadBtn.className = 'download-btn';
-        outputImageContainer.appendChild(downloadBtn);
+            // 添加下载按钮
+            const downloadBtn = document.createElement('a');
+            downloadBtn.href = imageUrl;
+            downloadBtn.download = 'text-image.png';
+            downloadBtn.textContent = '下载图像';
+            downloadBtn.className = 'download-btn';
+            outputImageContainer.appendChild(downloadBtn);
+        }
     }
 
     // 输出模式控制
@@ -365,8 +335,14 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
     
-    // 点击外部关闭模式面板
+    // 统一的点击外部关闭面板处理
     document.addEventListener('click', (e) => {
+        // 关闭设置面板
+        if (!settingsPanel.contains(e.target) && !advancedBtn.contains(e.target)) {
+            settingsPanel.classList.add('hidden');
+            advancedBtn.textContent = 'Advanced ▼';
+        }
+        // 关闭模式面板
         if (!modePanel.contains(e.target) && !outputModeBtn.contains(e.target)) {
             modePanel.classList.add('hidden');
             outputModeBtn.textContent = outputModeBtn.textContent.replace('▲', '▼');
@@ -409,24 +385,7 @@ document.addEventListener('DOMContentLoaded', function() {
         },
 
         /**
-         * 计算内容高度
-         * @param {string} html 
-         * @returns {number}
-         */
-        calculateHeight(html) {
-            const div = document.createElement('div');
-            div.className = 'xhs-paper';
-            div.innerHTML = html;
-            div.style.position = 'absolute';
-            div.style.visibility = 'hidden';
-            document.body.appendChild(div);
-            const height = div.scrollHeight;
-            document.body.removeChild(div);
-            return height;
-        },
-
-        /**
-         * 分页处理
+         * 分页处理 (使用共享的calculateContentHeight函数)
          * @param {string} html 
          * @returns {string[]}
          */
@@ -442,7 +401,7 @@ document.addEventListener('DOMContentLoaded', function() {
             
             for (const element of elements) {
                 const elementHtml = element.outerHTML;
-                const elementHeight = this.calculateHeight(elementHtml);
+                const elementHeight = calculateContentHeight(elementHtml, 'xhs-paper');
                 
                 if (currentHeight + elementHeight > maxHeight) {
                     if (currentPage) pages.push(currentPage);
@@ -527,8 +486,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    // 初始化小红书模式
-    document.addEventListener('DOMContentLoaded', () => {
-        XHSMode.init();
-    });
+    // 初始化小红书模式 (修复: 移除嵌套的DOMContentLoaded)
+    XHSMode.init();
 });

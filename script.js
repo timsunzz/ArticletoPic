@@ -45,6 +45,9 @@ document.addEventListener('DOMContentLoaded', function() {
         input.addEventListener('input', () => updateValue(input));
     });
 
+    // 初始化显示各滑块的当前值
+    [noiseStrength, lineCount, lineOpacity, distortionStrength, distortionFrequency].forEach(input => updateValue(input));
+
     // Error handler function
     const showError = (message) => {
         errorElement.textContent = message;
@@ -59,7 +62,8 @@ document.addEventListener('DOMContentLoaded', function() {
      */
     async function markdownToHtml(markdown) {
         console.log("开始转换Markdown到HTML...");
-        const htmlContent = marked.parse(markdown);
+        const rawHtml = marked.parse(markdown);
+        const htmlContent = (window.DOMPurify ? DOMPurify.sanitize(rawHtml) : rawHtml);
         const styledHtml = `<div class="markdown-content">${htmlContent}</div>`;
         console.log("Markdown转换完成");
         return styledHtml;
@@ -528,7 +532,5 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // 初始化小红书模式
-    document.addEventListener('DOMContentLoaded', () => {
-        XHSMode.init();
-    });
+    XHSMode.init();
 });
